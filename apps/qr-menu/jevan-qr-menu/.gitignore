@@ -1,0 +1,10 @@
+# Dependencies & build output
+node_modules/
+dist/
+
+# Nested duplicate project folder
+jevan-qr-menu/
+
+# Local / OS files
+.DS_Store
+*.local

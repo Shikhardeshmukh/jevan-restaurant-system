@@ -1,0 +1,21 @@
+{
+  "name": "jevan-restaurant-system",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Complete Jevan Restaurant Management System (MongoDB Backend + 4 Integrated Frontends + Website Booking + 80mm IP Thermal Printing + 300m QR Geofencing)",
+  "scripts": {
+    "start": "npm --prefix backend start",
+    "start:demo": "npm --prefix backend run start:demo",
+    "seed": "npm --prefix backend run seed",
+    "relay": "npm --prefix backend run relay",
+    "test": "npm --prefix backend test",
+    "generate:secrets": "node backend/scripts/generate-secrets.js",
+    "build:qr": "npm --prefix apps/qr-menu/jevan-qr-menu run build",
+    "build:captain": "npm --prefix apps/captain-app/jevan-captain-app run build",
+    "build:pos": "npm --prefix \"apps/pos-billing/pos billing ui\" run build",
+    "build:owner": "npm --prefix \"apps/owner-dashboard/owner dashboard final\" run build",
+    "build:all": "npm run build:qr && npm run build:captain && npm run build:pos && npm run build:owner",
+    "docker:up": "docker compose up -d --build",
+    "docker:down": "docker compose down"
+  }
+}

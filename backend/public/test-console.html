@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Jevan Restaurant — Backend Test &amp; Verification Console</title>
+<style>
+  :root { --maroon:#521317; --maroon2:#681d1c; --gold:#c89d54; --bg:#f7f3eb; --card:#fff; --ink:#1f1210; --muted:#6b5e58; --ok:#065f46; --okbg:#ecfdf5; --err:#991b1b; --errbg:#fef2f2; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--ink); }
+  header { background:linear-gradient(135deg,var(--maroon),var(--maroon2)); color:#fff; padding:18px 24px; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:12px; border-bottom:3px solid var(--gold); }
+  header h1 { margin:0; font-size:20px; }
+  header p { margin:2px 0 0; font-size:12px; color:#fde68a; }
+  .pill { background:rgba(255,255,255,.14); border:1px solid rgba(255,255,255,.25); padding:6px 12px; border-radius:999px; font-size:12px; font-weight:600; }
+  .container { max-width:1240px; margin:20px auto; padding:0 16px 40px; display:grid; grid-template-columns:repeat(auto-fit,minmax(360px,1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid #e7ddd0; border-radius:16px; padding:18px; box-shadow:0 4px 16px rgba(82,19,23,.06); display:flex; flex-direction:column; gap:10px; }
+  .card h2 { margin:0; font-size:15px; color:var(--maroon); display:flex; justify-content:space-between; align-items:center; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; }
+  input, select, textarea { width:100%; padding:8px 10px; border:1px solid #d6cbbd; border-radius:8px; font:inherit; font-size:13px; background:#fffdfa; }
+  label { font-size:12px; font-weight:600; color:var(--muted); display:block; margin-bottom:4px; }
+  .field { flex:1; min-width:120px; }
+  button { background:var(--maroon2); color:#fff; border:none; padding:9px 14px; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer; }
+  button:hover { background:var(--maroon); }
+  button.secondary { background:#f1e8dc; color:var(--maroon); border:1px solid #d6c5ad; }
+  .out { background:#1f1614; color:#f9f1e4; font-family:Consolas,monospace; font-size:11.5px; padding:10px; border-radius:10px; max-height:220px; overflow:auto; white-space:pre-wrap; margin:0; }
+  .receipt { background:#fffdf7; color:#111; border:1px dashed #9ca3af; font-family:Consolas,monospace; font-size:11.5px; padding:12px; border-radius:8px; white-space:pre; overflow:auto; max-height:300px; }
+  .badge-ok { background:var(--okbg); color:var(--ok); padding:3px 8px; border-radius:999px; font-size:11px; font-weight:700; }
+  .badge-err { background:var(--errbg); color:var(--err); padding:3px 8px; border-radius:999px; font-size:11px; font-weight:700; }
+  #qrImg { width:160px; height:160px; border:2px solid var(--gold); border-radius:12px; background:#fff; }
+  a.btn { display:inline-block; background:#fde68a; color:var(--maroon); text-decoration:none; padding:6px 12px; border-radius:8px; font-size:12px; font-weight:700; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>जेवण फॅमिली रेस्टॉरंट — Backend Test &amp; Verification Console</h1>
+    <p>MongoDB API · 300m Geofenced Table QR · Website Table Booking · 80mm ESC/POS Thermal Printing</p>
+  </div>
+  <div class="row">
+    <span class="pill" id="healthBadge">Checking API…</span>
+    <a class="btn" href="/booking" target="_blank">Open Booking Widget ↗</a>
+  </div>
+</header>
+
+<div class="container">
+  <!-- 1. Auth Login -->
+  <section class="card">
+    <h2>1. Staff Login (JWT + MongoDB) <span id="authBadge" class="badge-err">Logged Out</span></h2>
+    <div class="row">
+      <div class="field"><label>Username / Email</label><input id="loginUser" value="owner" /></div>
+      <div class="field"><label>Password</label><input id="loginPass" type="password" value="owner123" /></div>
+    </div>
+    <div class="row">
+      <button onclick="login()">Sign In (Owner)</button>
+      <button class="secondary" onclick="quickCreds('captain','captain123')">Fill Captain</button>
+      <button class="secondary" onclick="quickCreds('cashier','cashier123')">Fill Cashier</button>
+    </div>
+    <pre class="out" id="authOut">Click "Sign In" to obtain a JWT token from MongoDB.</pre>
+  </section>
+
+  <!-- 2. Table QR + 300m Geofencing -->
+  <section class="card">
+    <h2>2. Table-Wise QR &amp; 300m Geofencing <span id="geoBadge" class="pill" style="color:#521317;background:#fef3c7;">300m</span></h2>
+    <div class="row">
+      <div class="field"><label>Select Table</label><select id="qrTable"><option>T01</option><option>T02</option><option>T03</option><option>T04</option><option>T05</option><option>T06</option><option>T07</option><option>T08</option><option>T09</option><option>T10</option><option>T11</option><option>T12</option></select></div>
+      <div style="display:flex;align-items:flex-end;gap:6px;">
+        <button onclick="generateQr()">Generate QR</button>
+        <button class="secondary" onclick="openStandee()">Standee</button>
+      </div>
+    </div>
+    <div style="display:flex;gap:12px;align-items:center;">
+      <img id="qrImg" alt="QR preview" style="display:none;" />
+      <div style="font-size:12px;word-break:break-all;" id="qrMeta">Generate a table QR code to preview the real signed image and URL.</div>
+    </div>
+    <div class="row">
+      <button class="secondary" onclick="testGeofence(0)">Test INSIDE (0m)</button>
+      <button class="secondary" onclick="testGeofence(0.002)">Test INSIDE (~220m)</button>
+      <button class="secondary" onclick="testGeofence(0.006)">Test OUTSIDE (~660m)</button>
+    </div>
+    <pre class="out" id="geoOut">Geofence check results appear here.</pre>
+  </section>
+
+  <!-- 3. Website Table Booking -->
+  <section class="card">
+    <h2>3. Website Table Booking (Public API)</h2>
+    <div class="row">
+      <div class="field"><label>Guest Name</label><input id="bkName" value="Rahul Joshi" /></div>
+      <div class="field"><label>Phone</label><input id="bkPhone" value="+91 98220 99887" /></div>
+    </div>
+    <div class="row">
+      <div class="field"><label>Date</label><input id="bkDate" type="date" /></div>
+      <div class="field"><label>Time</label><input id="bkTime" value="20:30" /></div>
+      <div class="field"><label>Guests</label><input id="bkSize" type="number" value="4" min="1" max="12" /></div>
+    </div>
+    <div class="row">
+      <button onclick="checkAvail()">Check Availability</button>
+      <button onclick="bookTable()">Book Table</button>
+    </div>
+    <pre class="out" id="bkOut">Test live availability &amp; booking just like jevanrestaurant.in.</pre>
+  </section>
+
+  <!-- 4. 80mm Thermal Printer (Bill & KOT) -->
+  <section class="card">
+    <h2>4. 80mm Thermal Printer (IP / ESC-POS)</h2>
+    <div class="row">
+      <div class="field"><label>Ticket Type</label><select id="prType"><option value="bill">80mm Customer GST Bill</option><option value="kot">80mm Kitchen KOT Ticket</option></select></div>
+      <div class="field"><label>Paper Width</label><select id="prWidth"><option value="80mm">80mm (48 chars)</option><option value="58mm">58mm (32 chars)</option></select></div>
+    </div>
+    <div class="row">
+      <button onclick="previewSlip()">Preview 80mm Slip</button>
+      <button class="secondary" onclick="sendTestPrint('billing')">Test Billing IP</button>
+      <button class="secondary" onclick="sendTestPrint('kitchen')">Test Kitchen IP</button>
+    </div>
+    <div class="receipt" id="slipPreview">Click "Preview 80mm Slip" to see the exact 48-column ESC/POS output.</div>
+  </section>
+
+  <!-- 5. Live Tables & Menu Quick Check -->
+  <section class="card">
+    <h2>5. Live MongoDB Data &amp; Dashboard Summary</h2>
+    <div class="row">
+      <button onclick="loadSummary()">Load Dashboard KPIs</button>
+      <button class="secondary" onclick="loadMenu()">Load Public Menu</button>
+      <button class="secondary" onclick="loadTables()">Load Tables</button>
+    </div>
+    <pre class="out" id="dataOut">Inspect live MongoDB documents here.</pre>
+  </section>
+
+  <!-- 6. Real-Time Events -->
+  <section class="card">
+    <h2>6. Live API &amp; Socket.IO Info</h2>
+    <div style="font-size:13px;line-height:1.5;">
+      <strong>Connected Frontends (CORS Allowlisted):</strong><br/>
+      • Main Website: <code>jevanrestaurant.in</code><br/>
+      • POS Billing: <code>possbilling-jevan.vercel.app</code><br/>
+      • Captain App: <code>captian-app.vercel.app</code><br/>
+      • QR Menu: <code>qr-menu-ordering-app.vercel.app</code><br/>
+      • Owner Dashboard: <code>jevan-owner-dashboard.vercel.app</code>
+    </div>
+    <pre class="out" id="eventLog">Ready.</pre>
+  </section>
+</div>
+
+<script>
+  const API = window.location.origin;
+  let token = localStorage.getItem('jevan_test_token') || '';
+  let restaurantLat = 18.5204;
+  let restaurantLng = 73.8567;
+  let lastQrToken = '';
+
+  document.getElementById('bkDate').value = new Date().toISOString().slice(0, 10);
+
+  function log(id, data) {
+    document.getElementById(id).textContent = typeof data === 'string' ? data : JSON.stringify(data, null, 2);
+  }
+  function event(msg) {
+    const el = document.getElementById('eventLog');
+    el.textContent = `[${new Date().toLocaleTimeString()}] ${msg}\n` + el.textContent;
+  }
+  function quickCreds(u, p) {
+    document.getElementById('loginUser').value = u;
+    document.getElementById('loginPass').value = p;
+  }
+  async function apiFetch(path, opts = {}) {
+    const headers = { 'Content-Type': 'application/json', ...(opts.headers || {}) };
+    if (token) headers.Authorization = `Bearer ${token}`;
+    const res = await fetch(API + path, { ...opts, headers });
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
+  }
+
+  async function init() {
+    const h = await apiFetch('/api/health');
+    const b = document.getElementById('healthBadge');
+    b.textContent = h.ok ? `API OK · DB: ${h.data.database} · ${h.data.geofenceRadiusMeters}m` : 'API Error';
+    const pub = await apiFetch('/api/settings/public');
+    if (pub.ok && pub.data.geofence) {
+      restaurantLat = pub.data.geofence.lat;
+      restaurantLng = pub.data.geofence.lng;
+      document.getElementById('geoBadge').textContent = `${pub.data.geofence.radiusMeters}m Fence`;
+    }
+    if (token) {
+      const me = await apiFetch('/api/auth/me');
+      if (me.ok) {
+        document.getElementById('authBadge').textContent = `${me.data.user.displayName} (${me.data.user.role})`;
+        document.getElementById('authBadge').className = 'badge-ok';
+      }
+    }
+  }
+
+  async function login() {
+    const res = await apiFetch('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({
+        username: document.getElementById('loginUser').value,
+        password: document.getElementById('loginPass').value,
+      }),
+    });
+    log('authOut', res.data);
+    if (res.ok) {
+      token = res.data.token;
+      localStorage.setItem('jevan_test_token', token);
+      const b = document.getElementById('authBadge');
+      b.textContent = `${res.data.user.displayName} (${res.data.user.role})`;
+      b.className = 'badge-ok';
+      event(`Logged in as ${res.data.user.username}`);
+    }
+  }
+
+  async function generateQr() {
+    const tableId = document.getElementById('qrTable').value;
+    const res = await apiFetch(`/api/tables/${tableId}/qr`);
+    if (res.ok) {
+      const qr = res.data.qr;
+      lastQrToken = qr.token;
+      const img = document.getElementById('qrImg');
+      img.src = qr.pngDataUrl;
+      img.style.display = 'block';
+      document.getElementById('qrMeta').innerHTML =
+        `<strong>Table ${qr.tableId}</strong> (${qr.floor})<br/>Geofence: ${qr.geofenceRadiusMeters}m<br/><a href="${qr.url}" target="_blank">${qr.url}</a>`;
+      event(`Generated real QR for Table ${tableId}`);
+    } else {
+      log('geoOut', res.data);
+    }
+  }
+
+  async function openStandee() {
+    const tableId = document.getElementById('qrTable').value;
+    const win = window.open('', '_blank');
+    const res = await apiFetch(`/api/tables/${tableId}/qr`);
+    if (!res.data.qr) return win.close(); // sign in as owner / cashier first
+    win.document.write(`<title>Table ${tableId}</title><body style="text-align:center;font-family:sans-serif"><h2>Table ${tableId}</h2><img src="${res.data.qr.pngDataUrl}" width="300"><p>Scan to order</p><button onclick="print()">Print</button>`);
+  }
+
+  async function testGeofence(offsetLat) {
+    const tableId = document.getElementById('qrTable').value;
+    const res = await apiFetch('/api/qr/verify-location', {
+      method: 'POST',
+      body: JSON.stringify({
+        tableId,
+        token: lastQrToken || undefined,
+        lat: restaurantLat + offsetLat,
+        lng: restaurantLng,
+        accuracyMeters: 15,
+      }),
+    });
+    log('geoOut', { status: res.status, ...res.data });
+    event(`Geofence check (${res.data.distanceMeters}m): ${res.data.allowed ? 'ALLOWED' : 'BLOCKED'}`);
+  }
+
+  async function checkAvail() {
+    const date = document.getElementById('bkDate').value;
+    const time = document.getElementById('bkTime').value;
+    const partySize = document.getElementById('bkSize').value;
+    const res = await apiFetch(`/api/public/availability?date=${encodeURIComponent(date)}&time=${encodeURIComponent(time)}&partySize=${partySize}`);
+    log('bkOut', res.data);
+  }
+
+  async function bookTable() {
+    const res = await apiFetch('/api/public/reservations', {
+      method: 'POST',
+      body: JSON.stringify({
+        guestName: document.getElementById('bkName').value,
+        guestPhone: document.getElementById('bkPhone').value,
+        date: document.getElementById('bkDate').value,
+        time: document.getElementById('bkTime').value,
+        partySize: Number(document.getElementById('bkSize').value),
+        source: 'Website',
+      }),
+    });
+    log('bkOut', res.data);
+    if (res.ok) event(`Booked ${res.data.reservation.tableId} (${res.data.reservation.confirmationCode})`);
+  }
+
+  async function previewSlip() {
+    const res = await apiFetch('/api/print/preview', {
+      method: 'POST',
+      body: JSON.stringify({
+        type: document.getElementById('prType').value,
+        paperWidth: document.getElementById('prWidth').value,
+      }),
+    });
+    document.getElementById('slipPreview').textContent = res.ok ? res.data.previewText : JSON.stringify(res.data);
+  }
+
+  async function sendTestPrint(role) {
+    if (!token) { alert('Please sign in first (Section 1).'); return; }
+    const res = await apiFetch('/api/print/test', { method: 'POST', body: JSON.stringify({ role }) });
+    document.getElementById('slipPreview').textContent = res.ok
+      ? `[Job Status: ${res.data.job.status.toUpperCase()} -> ${res.data.job.printerIp}:${res.data.job.printerPort}]\n\n${res.data.previewText}`
+      : JSON.stringify(res.data, null, 2);
+  }
+
+  async function loadSummary() {
+    const res = await apiFetch('/api/dashboard/summary');
+    log('dataOut', res.data);
+  }
+  async function loadMenu() {
+    const res = await apiFetch('/api/public/menu');
+    log('dataOut', res.ok ? { count: res.data.items.length, categories: res.data.categories, sample: res.data.items.slice(0, 3) } : res.data);
+  }
+  async function loadTables() {
+    const res = await apiFetch('/api/tables');
+    log('dataOut', res.ok ? { count: res.data.tables.length, tables: res.data.tables.map(t => `${t.tableId} (${t.zone}, ${t.seats}s) - ${t.status}`) } : res.data);
+  }
+
+  init();
+</script>
+</body>
+</html>

@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1.0" />
+<title>Book a Table — Jevan Family Restaurant</title>
+<style>
+  :root { --maroon:#521317; --maroon2:#681d1c; --gold:#c89d54; --cream:#fbf7ef; --border:#d6cbbd; }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:'Segoe UI',system-ui,-apple-system,sans-serif; background:transparent; color:#271c19; padding:16px 10px; display:flex; justify-content:center; }
+  .widget { width:100%; max-width:540px; background:#fff; border-radius:20px; border:2px solid #eadcc6; box-shadow:0 16px 40px rgba(82,19,23,.12); overflow:hidden; }
+  .head { background:linear-gradient(135deg,var(--maroon),var(--maroon2)); color:#fff; padding:20px 24px 16px; text-align:center; border-bottom:3px solid var(--gold); }
+  .head h1 { margin:0; font-size:22px; letter-spacing:.2px; }
+  .head p { margin:4px 0 0; font-size:13px; color:#fde68a; }
+  .tabs { display:grid; grid-template-columns:1fr 1fr; background:#f5ede0; border-bottom:1px solid #eadcc6; }
+  .tab { border:none; background:transparent; padding:11px 12px; font-weight:700; font-size:13px; color:#6b5546; cursor:pointer; border-bottom:3px solid transparent; transition:.15s; }
+  .tab.active { color:var(--maroon); background:#fff; border-bottom-color:var(--gold); }
+  .panel { padding:20px 22px; display:flex; flex-direction:column; gap:13px; }
+  .panel[hidden] { display:none; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  @media (max-width:480px) { .grid { grid-template-columns:1fr; } }
+  label { display:block; font-size:12px; font-weight:700; color:var(--maroon); margin-bottom:4px; }
+  input, select, textarea { width:100%; padding:10px 12px; border:1px solid var(--border); border-radius:10px; font:inherit; font-size:14px; background:#fffdfa; color:#271c19; }
+  input:focus, select:focus, textarea:focus { outline:none; border-color:var(--maroon2); box-shadow:0 0 0 3px rgba(104,29,28,.08); }
+  .slots { display:flex; flex-wrap:wrap; gap:8px; min-height:36px; align-items:center; font-size:13px; color:#6b5546; }
+  .slot { padding:7px 11px; border-radius:8px; border:1px solid #d6c5ad; background:#fff; color:var(--maroon); font-size:12px; font-weight:700; cursor:pointer; transition:.12s; }
+  .slot:hover:not(:disabled) { border-color:var(--maroon2); background:#fdf6ea; }
+  .slot.active { background:var(--maroon2); color:#fff; border-color:var(--maroon2); }
+  .slot:disabled { opacity:.38; cursor:not-allowed; text-decoration:line-through; }
+  .btn-primary { background:linear-gradient(135deg,var(--maroon),var(--maroon2)); color:#fff; border:none; padding:13px; border-radius:12px; font-size:15px; font-weight:700; cursor:pointer; width:100%; }
+  .btn-primary:disabled { opacity:.6; cursor:not-allowed; }
+  .btn-secondary { background:#fff; color:var(--maroon); border:1.5px solid var(--maroon2); padding:11px 14px; border-radius:10px; font-size:14px; font-weight:700; cursor:pointer; width:100%; }
+  .btn-danger { background:#991b1b; color:#fff; border:none; padding:11px 14px; border-radius:10px; font-size:14px; font-weight:700; cursor:pointer; width:100%; }
+  .msg { padding:12px 14px; border-radius:10px; font-size:13px; line-height:1.45; display:none; }
+  .msg.ok { display:block; background:#ecfdf5; color:#065f46; border:1px solid #6ee7b7; }
+  .msg.warn { display:block; background:#fffbeb; color:#92400e; border:1px solid #fcd34d; }
+  .msg.err { display:block; background:#fef2f2; color:#991b1b; border:1px solid #fca5a5; }
+  .detail-card { background:#fbf7ef; border:1px solid #eadcc6; border-radius:12px; padding:12px 14px; font-size:13px; line-height:1.55; }
+  .code-pill { display:inline-block; background:var(--maroon); color:#fde68a; padding:2px 8px; border-radius:6px; font-weight:700; font-family:ui-monospace,monospace; letter-spacing:.5px; }
+  .foot { text-align:center; font-size:11px; color:#8b7566; padding:0 16px 14px; }
+</style>
+</head>
+<body>
+<div class="widget" id="widgetRoot">
+  <div class="head">
+    <h1>Reserve Your Table</h1>
+    <p>जेवण फॅमिली रेस्टॉरंट · Instant Live Confirmation</p>
+  </div>
+
+  <div class="tabs" role="tablist">
+    <button type="button" class="tab active" id="tabBook" role="tab" aria-selected="true">Book a Table</button>
+    <button type="button" class="tab" id="tabManage" role="tab" aria-selected="false">Check / Cancel</button>
+  </div>
+
+  <form class="panel" id="bookingForm">
+    <div class="grid">
+      <div><label for="guestName">Full Name *</label><input id="guestName" required maxlength="80" placeholder="e.g. Priya Deshmukh" /></div>
+      <div><label for="guestPhone">Mobile Number *</label><input id="guestPhone" type="tel" required maxlength="20" placeholder="98220 00000" /></div>
+    </div>
+    <div class="grid">
+      <div><label for="guestEmail">Email (Optional)</label><input id="guestEmail" type="email" maxlength="120" placeholder="priya@example.com" /></div>
+      <div>
+        <label for="partySize">Party Size *</label>
+        <select id="partySize">
+          <option value="1">1 Guest</option>
+          <option value="2">2 Guests</option>
+          <option value="3">3 Guests</option>
+          <option value="4" selected>4 Guests</option>
+          <option value="5">5 Guests</option>
+          <option value="6">6 Guests</option>
+          <option value="8">8 Guests</option>
+        </select>
+      </div>
+    </div>
+    <div class="grid">
+      <div><label for="date">Date *</label><input id="date" type="date" required /></div>
+      <div>
+        <label for="floorZone">Preferred Seating</label>
+        <select id="floorZone">
+          <option value="Any">Any Available</option>
+          <option value="AC">AC Dining</option>
+          <option value="Garden">Garden</option>
+          <option value="Non-AC">Non-AC</option>
+        </select>
+      </div>
+    </div>
+    <div>
+      <label>Select Time Slot *</label>
+      <div class="slots" id="slots">Loading live availability…</div>
+    </div>
+    <div class="grid">
+      <div>
+        <label for="occasion">Occasion</label>
+        <select id="occasion">
+          <option value="">None</option>
+          <option value="Birthday">Birthday</option>
+          <option value="Anniversary">Anniversary</option>
+          <option value="Family Dinner">Family Dinner</option>
+          <option value="Business">Business Dining</option>
+        </select>
+      </div>
+      <div><label for="notes">Special Request</label><input id="notes" maxlength="300" placeholder="High chair, window seat…" /></div>
+    </div>
+    <button type="submit" class="btn-primary" id="submitBtn">Confirm Table Reservation</button>
+    <div class="msg" id="msg" role="status"></div>
+  </form>
+
+  <div class="panel" id="managePanel" hidden>
+    <div class="grid">
+      <div><label for="lookupCode">Confirmation Code *</label><input id="lookupCode" placeholder="JEV-XXXXXX" style="text-transform:uppercase" /></div>
+      <div><label for="lookupPhone">Mobile Number *</label><input id="lookupPhone" type="tel" placeholder="98220 00000" /></div>
+    </div>
+    <button type="button" class="btn-secondary" id="lookupBtn">Find My Reservation</button>
+    <div id="lookupResult" hidden class="detail-card"></div>
+    <button type="button" class="btn-danger" id="cancelBtn" hidden>Cancel This Reservation</button>
+    <div class="msg" id="manageMsg" role="status"></div>
+  </div>
+
+  <div class="foot">Bookings open up to 60 days ahead · Standard dining window: 90 min</div>
+</div>
+
+<script>
+  // Always call the same origin serving this widget (prevents ?api= phishing hijack)
+  const API_BASE = window.location.origin;
+
+  const rootEl = document.getElementById('widgetRoot');
+  const tabBook = document.getElementById('tabBook');
+  const tabManage = document.getElementById('tabManage');
+  const bookingForm = document.getElementById('bookingForm');
+  const managePanel = document.getElementById('managePanel');
+
+  const dateEl = document.getElementById('date');
+  const sizeEl = document.getElementById('partySize');
+  const zoneEl = document.getElementById('floorZone');
+  const slotsEl = document.getElementById('slots');
+  const msgEl = document.getElementById('msg');
+
+  const lookupCodeEl = document.getElementById('lookupCode');
+  const lookupPhoneEl = document.getElementById('lookupPhone');
+  const lookupBtn = document.getElementById('lookupBtn');
+  const lookupResult = document.getElementById('lookupResult');
+  const cancelBtn = document.getElementById('cancelBtn');
+  const manageMsg = document.getElementById('manageMsg');
+
+  let selectedTime = '';
+  let activeLookup = null;
+
+  // Notify parent iframe host of content height for seamless embedding
+  function notifyHeight() {
+    if (window.parent && window.parent !== window) {
+      window.parent.postMessage({ type: 'jevan-booking-height', height: rootEl.offsetHeight + 40 }, '*');
+    }
+  }
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(notifyHeight).observe(rootEl);
+  }
+
+  function showMsg(el, type, lines) {
+    el.className = 'msg ' + type;
+    el.textContent = '';
+    lines.forEach((part, idx) => {
+      if (idx > 0) el.appendChild(document.createElement('br'));
+      if (part && typeof part === 'object') {
+        const node = document.createElement(part.tag || 'span');
+        if (part.className) node.className = part.className;
+        node.textContent = part.text;
+        el.appendChild(node);
+      } else {
+        el.appendChild(document.createTextNode(String(part)));
+      }
+    });
+    notifyHeight();
+  }
+
+  function switchTab(which) {
+    const isBook = which === 'book';
+    tabBook.classList.toggle('active', isBook);
+    tabBook.setAttribute('aria-selected', String(isBook));
+    tabManage.classList.toggle('active', !isBook);
+    tabManage.setAttribute('aria-selected', String(!isBook));
+    bookingForm.hidden = !isBook;
+    managePanel.hidden = isBook;
+    notifyHeight();
+  }
+  tabBook.onclick = () => switchTab('book');
+  tabManage.onclick = () => switchTab('manage');
+
+  // Initialize date bounds in local browser date
+  const nowLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000);
+  const maxLocal = new Date(nowLocal.getTime() + 60 * 86400000);
+  dateEl.value = nowLocal.toISOString().slice(0, 10);
+  dateEl.min = dateEl.value;
+  dateEl.max = maxLocal.toISOString().slice(0, 10);
+
+  async function loadSlots() {
+    slotsEl.textContent = 'Checking live table availability…';
+    selectedTime = '';
+    try {
+      const qs = new URLSearchParams({ date: dateEl.value, partySize: sizeEl.value, zone: zoneEl.value });
+      const res = await fetch(`${API_BASE}/api/public/availability?${qs}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not load slots');
+      slotsEl.textContent = '';
+
+      if (Array.isArray(data.zones) && data.zones.length > 0 && !zoneEl.dataset.loaded) {
+        const current = zoneEl.value;
+        zoneEl.textContent = '';
+        const anyOpt = document.createElement('option');
+        anyOpt.value = 'Any';
+        anyOpt.textContent = 'Any Available';
+        zoneEl.appendChild(anyOpt);
+        data.zones.forEach((z) => {
+          const opt = document.createElement('option');
+          opt.value = z;
+          opt.textContent = z;
+          zoneEl.appendChild(opt);
+        });
+        zoneEl.value = Array.from(zoneEl.options).some((o) => o.value === current) ? current : 'Any';
+        zoneEl.dataset.loaded = '1';
+      }
+
+      const slots = data.slots || [];
+      if (!slots.some((s) => s.available)) {
+        slotsEl.textContent = 'No tables open for this selection. Try another date, time, or seating zone.';
+      }
+      slots.forEach((s) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'slot';
+        b.textContent = s.available ? `${s.time} (${s.freeTables})` : s.time;
+        b.disabled = !s.available;
+        b.onclick = () => {
+          slotsEl.querySelectorAll('.slot').forEach((x) => x.classList.remove('active'));
+          b.classList.add('active');
+          selectedTime = s.time;
+        };
+        if (s.available && !selectedTime) {
+          b.classList.add('active');
+          selectedTime = s.time;
+        }
+        slotsEl.appendChild(b);
+      });
+    } catch (err) {
+      slotsEl.textContent = err.message || 'Could not load availability. Please try again.';
+    }
+    notifyHeight();
+  }
+
+  dateEl.onchange = loadSlots;
+  sizeEl.onchange = loadSlots;
+  zoneEl.onchange = loadSlots;
+  loadSlots();
+
+  bookingForm.onsubmit = async (e) => {
+    e.preventDefault();
+    msgEl.className = 'msg';
+    if (!selectedTime) {
+      showMsg(msgEl, 'err', ['Please select an available time slot.']);
+      return;
+    }
+    const btn = document.getElementById('submitBtn');
+    btn.disabled = true;
+    btn.textContent = 'Confirming…';
+    try {
+      const phone = document.getElementById('guestPhone').value.trim();
+      const res = await fetch(`${API_BASE}/api/public/reservations`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          guestName: document.getElementById('guestName').value.trim(),
+          guestPhone: phone,
+          guestEmail: document.getElementById('guestEmail').value.trim(),
+          date: dateEl.value,
+          time: selectedTime,
+          partySize: Number(sizeEl.value),
+          floorZone: zoneEl.value,
+          occasion: document.getElementById('occasion').value,
+          notes: document.getElementById('notes').value.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Booking failed');
+      const r = data.reservation;
+      lookupCodeEl.value = r.confirmationCode;
+      lookupPhoneEl.value = phone;
+      const lines = [
+        { tag: 'strong', text: 'Confirmed! Save your booking code: ' },
+        { tag: 'span', className: 'code-pill', text: r.confirmationCode },
+        `Table ${r.tableId} (${r.floorZone}) · ${r.partySize} guests · ${r.date} at ${r.time}`,
+      ];
+      if (data.zoneFallback) {
+        lines.push('Note: Your preferred zone was full, so we reserved the best available table in ' + r.floorZone + '.');
+      }
+      showMsg(msgEl, data.zoneFallback ? 'warn' : 'ok', lines);
+      bookingForm.reset();
+      dateEl.value = nowLocal.toISOString().slice(0, 10);
+      loadSlots();
+    } catch (err) {
+      showMsg(msgEl, 'err', [err.message]);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = 'Confirm Table Reservation';
+    }
+  };
+
+  lookupBtn.onclick = async () => {
+    manageMsg.className = 'msg';
+    lookupResult.hidden = true;
+    cancelBtn.hidden = true;
+    activeLookup = null;
+    const code = lookupCodeEl.value.trim().toUpperCase();
+    const phone = lookupPhoneEl.value.trim();
+    if (!code || !phone) {
+      showMsg(manageMsg, 'err', ['Enter both your confirmation code and mobile number.']);
+      return;
+    }
+    try {
+      const qs = new URLSearchParams({ phone });
+      const res = await fetch(`${API_BASE}/api/public/reservations/${encodeURIComponent(code)}?${qs}`);
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Reservation not found');
+      const r = data.reservation;
+      activeLookup = { code: r.confirmationCode, phone };
+      lookupResult.textContent = '';
+      [
+        `Code: ${r.confirmationCode}  |  Status: ${r.status}`,
+        `Guest: ${r.guestName} (${r.partySize} guests)`,
+        `Table: ${r.tableId} (${r.floorZone})`,
+        `Date & Time: ${r.date} at ${r.time}`,
+      ].forEach((line, i) => {
+        if (i > 0) lookupResult.appendChild(document.createElement('br'));
+        const el = document.createElement(i === 0 ? 'strong' : 'span');
+        el.textContent = line;
+        lookupResult.appendChild(el);
+      });
+      lookupResult.hidden = false;
+      cancelBtn.hidden = !['Pending', 'Confirmed'].includes(r.status);
+    } catch (err) {
+      showMsg(manageMsg, 'err', [err.message]);
+    }
+    notifyHeight();
+  };
+
+  cancelBtn.onclick = async () => {
+    if (!activeLookup) return;
+    cancelBtn.disabled = true;
+    try {
+      const res = await fetch(`${API_BASE}/api/public/reservations/${encodeURIComponent(activeLookup.code)}/cancel`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ guestPhone: activeLookup.phone, reason: 'Cancelled by guest via widget' }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not cancel reservation');
+      showMsg(manageMsg, 'ok', ['Reservation cancelled. The table has been released.']);
+      cancelBtn.hidden = true;
+      lookupResult.hidden = true;
+      loadSlots();
+    } catch (err) {
+      showMsg(manageMsg, 'err', [err.message]);
+    } finally {
+      cancelBtn.disabled = false;
+    }
+  };
+</script>
+</body>
+</html>

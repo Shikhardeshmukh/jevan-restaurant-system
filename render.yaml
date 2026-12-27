@@ -1,0 +1,47 @@
+services:
+  - type: web
+    name: jevan-restaurant-backend
+    env: node
+    plan: starter
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TZ
+        value: Asia/Kolkata
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+      - key: QR_SECRET
+        generateValue: true
+      - key: PRINT_RELAY_KEY
+        generateValue: true
+      - key: SEED_OWNER_PASSWORD
+        sync: false
+      - key: SEED_MANAGER_PASSWORD
+        sync: false
+      - key: SEED_CASHIER_PASSWORD
+        sync: false
+      - key: SEED_CAPTAIN_PASSWORD
+        sync: false
+      - key: PRINT_MODE
+        value: relay-queue
+      - key: RESTAURANT_LAT
+        sync: false
+      - key: RESTAURANT_LNG
+        sync: false
+      - key: GEOFENCE_RADIUS_METERS
+        value: "150"
+      - key: ALLOW_ACCURACY_BUFFER_METERS
+        value: "50"
+      - key: GEOFENCE_ENABLED
+        value: "true"
+      - key: QR_MENU_URL
+        value: https://qr-menu-ordering-app.vercel.app
+      - key: ALLOWED_ORIGINS
+        value: https://www.jevanrestaurant.in,https://jevanrestaurant.in,https://possbilling-jevan.vercel.app,https://captian-app.vercel.app,https://qr-menu-ordering-app.vercel.app,https://jevan-owner-dashboard.vercel.app

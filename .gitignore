@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+**/node_modules/
+
+# Environment & Secrets (NEVER commit live credentials!)
+.env
+**/.env
+!.env.example
+!**/.env.example
+
+# Production Builds
+dist/
+**/dist/
+build/
+**/build/
+*.tsbuildinfo
+
+# Logs & Coverage
+*.log
+npm-debug.log*
+coverage/
+**/coverage/
+
+# Packaged Archives & OS noise
+*.zip
+.DS_Store
+Thumbs.db
+.vscode/
+**/.vscode/
