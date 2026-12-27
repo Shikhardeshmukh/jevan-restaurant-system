@@ -2,7 +2,7 @@ services:
   - type: web
     name: jevan-restaurant-backend
     env: node
-    plan: starter
+    plan: free
     rootDir: backend
     buildCommand: npm ci
     startCommand: npm start
@@ -36,7 +36,7 @@ services:
       - key: RESTAURANT_LNG
         sync: false
       - key: GEOFENCE_RADIUS_METERS
-        value: "150"
+        value: "200"
       - key: ALLOW_ACCURACY_BUFFER_METERS
         value: "50"
       - key: GEOFENCE_ENABLED
