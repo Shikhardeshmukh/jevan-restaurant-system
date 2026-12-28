@@ -1,5 +1,6 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { apiRequest, getToken } from './api';
+import React, { useState, useMemo, useEffect, useCallback } from 'react';
+import { io } from 'socket.io-client';
+import { API_BASE, apiRequest, getToken, setToken } from './api';
 import { toPosTable } from './tableMapper';
 import { saveTableChanges, saveReservationChanges, saveAlertChanges, toPosAlert } from './serverSync';
 import { Header } from './components/Header';
@@ -75,53 +76,75 @@ export const App: React.FC = () => {
   const [alerts, setAlerts] = useState<SystemAlert[]>([]);
   const [holdOrders, setHoldOrders] = useState<HoldOrder[]>([]);
 
-  // Sync live tables & reservations (including Website Bookings!) from MongoDB
+  const [liveOrdersCount, setLiveOrdersCount] = useState<number>(0);
+
+  const syncLive = useCallback(async () => {
+    if (!getToken()) return;
+    try {
+      const [tblRes, resvRes, alertRes, ordRes] = await Promise.all([
+        apiRequest<{ tables: any[] }>('/api/tables'),
+        apiRequest<{ reservations: any[] }>('/api/reservations'),
+        apiRequest<{ alerts: any[] }>('/api/alerts'),
+        apiRequest<{ orders: any[] }>('/api/orders?limit=60'),
+      ]);
+      if (Array.isArray(tblRes.tables)) {
+        setTables(tblRes.tables.map(toPosTable));
+      }
+      if (Array.isArray(alertRes.alerts)) {
+        setAlerts(alertRes.alerts.map(toPosAlert));
+      }
+      if (Array.isArray(ordRes.orders)) {
+        setLiveOrdersCount(
+          ordRes.orders.filter((o) => ['new', 'accepted', 'preparing', 'ready', 'served', 'billing'].includes(o.status)).length
+        );
+      }
+      if (Array.isArray(resvRes.reservations)) {
+        setReservations(
+          resvRes.reservations.map((r) => ({
+            id: r._id || r.confirmationCode,
+            confirmationCode: r.confirmationCode,
+            guestName: r.guestName,
+            guestPhone: r.guestPhone,
+            guestEmail: r.guestEmail,
+            tableId: r.tableId,
+            floorZone: r.floorZone,
+            partySize: r.partySize,
+            time: r.time,
+            date: r.date,
+            occasion: r.occasion,
+            source: r.source,
+            notes: r.notes,
+            status: (['Confirmed', 'Pending', 'Seated', 'Completed', 'Cancelled', 'No-Show'].includes(r.status) ? r.status : 'Confirmed') as Reservation['status'],
+          }))
+        );
+      }
+    } catch {
+      // Keep current state when temporarily offline
+    }
+  }, []);
+
+  // Sync live tables, orders, alerts & reservations via Socket.IO + fallback poll
   useEffect(() => {
     if (!getToken()) return;
-    let active = true;
-    async function syncLive() {
-      try {
-        const [tblRes, resvRes] = await Promise.all([
-          apiRequest<{ tables: any[] }>('/api/tables'),
-          apiRequest<{ reservations: any[] }>('/api/reservations'),
-        ]);
-        if (!active) return;
-        if (Array.isArray(tblRes.tables)) {
-          setTables(tblRes.tables.map(toPosTable));
-        }
-        const alertRes = await apiRequest<{ alerts: any[] }>('/api/alerts');
-        if (active) setAlerts(alertRes.alerts.map(toPosAlert));
-        if (Array.isArray(resvRes.reservations)) {
-          setReservations(
-            resvRes.reservations.map((r) => ({
-              id: r._id || r.confirmationCode,
-              confirmationCode: r.confirmationCode,
-              guestName: r.guestName,
-              guestPhone: r.guestPhone,
-              guestEmail: r.guestEmail,
-              tableId: r.tableId,
-              floorZone: r.floorZone,
-              partySize: r.partySize,
-              time: r.time,
-              date: r.date,
-              occasion: r.occasion,
-              source: r.source,
-              notes: r.notes,
-              status: (['Confirmed', 'Pending', 'Seated', 'Completed', 'Cancelled', 'No-Show'].includes(r.status) ? r.status : 'Confirmed') as Reservation['status'],
-            }))
-          );
-        }
-      } catch {
-        // Keep current state when offline or token expired
-      }
-    }
     syncLive();
-    const timer = setInterval(syncLive, 5000);
+    const timer = setInterval(syncLive, 15000);
+    const socket = io(API_BASE, { auth: { token: getToken() }, reconnection: true });
+    socket.on('connect', () => {
+      socket.emit('join:room', 'pos');
+      syncLive();
+    });
+    socket.on('order:new', syncLive);
+    socket.on('order:updated', syncLive);
+    socket.on('kds:ready', syncLive);
+    socket.on('table:updated', syncLive);
+    socket.on('reservation:new', syncLive);
+    socket.on('reservation:updated', syncLive);
+    socket.on('waiter:call', syncLive);
     return () => {
-      active = false;
       clearInterval(timer);
+      socket.disconnect();
     };
-  }, []);
+  }, [syncLive]);
 
   // Active counts for legend and badges
   const activeCounts = useMemo(() => {
@@ -187,11 +210,13 @@ export const App: React.FC = () => {
     setTables((prev) => [...prev, newTable]);
   };
 
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
     setIsRefreshing(true);
-    setTimeout(() => {
+    try {
+      await syncLive();
+    } finally {
       setIsRefreshing(false);
-    }, 600);
+    }
   };
 
   const handleSeatReservation = (tableId: string, guestName: string, partySize: number) => {
@@ -353,10 +378,9 @@ export const App: React.FC = () => {
   };
 
   const handleLogout = () => {
-    if (window.confirm('Are you sure you want to log out from Manager session (Riya Sharma)?')) {
-      alert('Logged out successfully. Returning to Home Tables view.');
-      setBillingTable(null);
-      setCurrentView('tables');
+    if (window.confirm('Are you sure you want to log out of the POS session?')) {
+      setToken('');
+      window.location.reload();
     }
   };
 
@@ -428,6 +452,8 @@ export const App: React.FC = () => {
         onNewOrder={handleNewOrder}
         searchQuery={searchQuery}
         setSearchQuery={setSearchQuery}
+        ordersCount={liveOrdersCount}
+        onLogout={handleLogout}
         onOpenLiveView={() => {
           setBillingTable(null);
           setLiveViewTab('order-view');

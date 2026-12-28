@@ -200,10 +200,70 @@ router.get('/taxes', requireAuth, async (req, res, next) => {
   }
 });
 
+router.post('/taxes', requireAuth, requireRoles('owner', 'admin', 'manager', 'store-manager'), async (req, res, next) => {
+  try {
+    const { name, code, rate, type, applicability, isActive, description } = req.body;
+    if (!name || !code || rate === undefined) return res.status(400).json({ error: 'name, code, and rate are required.' });
+    const tax = await TaxRule.create({
+      name: String(name).trim(),
+      code: String(code).trim().toUpperCase(),
+      rate: Number(rate),
+      type: type || 'percentage',
+      applicability: applicability || 'All',
+      isActive: isActive !== false,
+      description: String(description || '').slice(0, 200),
+    });
+    return res.status(201).json({ tax });
+  } catch (err) {
+    if (err.code === 11000) return res.status(409).json({ error: 'Tax code already exists.' });
+    return next(err);
+  }
+});
+
+router.delete('/taxes/:id', requireAuth, requireRoles('owner', 'admin'), async (req, res, next) => {
+  try {
+    await TaxRule.findByIdAndDelete(req.params.id);
+    return res.json({ deleted: true });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 router.get('/discounts', requireAuth, async (req, res, next) => {
   try {
     const discounts = await DiscountRule.find().sort({ code: 1 });
     return res.json({ discounts });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/discounts', requireAuth, requireRoles('owner', 'admin', 'manager', 'store-manager'), async (req, res, next) => {
+  try {
+    const { name, code, type, value, minOrderAmount, maxDiscountCap, applicability, isActive, description } = req.body;
+    if (!name || !code || value === undefined) return res.status(400).json({ error: 'name, code, and value are required.' });
+    const discount = await DiscountRule.create({
+      name: String(name).trim(),
+      code: String(code).trim().toUpperCase(),
+      type: type || 'percentage',
+      value: Number(value),
+      minOrderAmount: Number(minOrderAmount) || 0,
+      maxDiscountCap: maxDiscountCap != null ? Number(maxDiscountCap) : null,
+      applicability: applicability || 'All',
+      isActive: isActive !== false,
+      description: String(description || '').slice(0, 200),
+    });
+    return res.status(201).json({ discount });
+  } catch (err) {
+    if (err.code === 11000) return res.status(409).json({ error: 'Discount code already exists.' });
+    return next(err);
+  }
+});
+
+router.delete('/discounts/:id', requireAuth, requireRoles('owner', 'admin'), async (req, res, next) => {
+  try {
+    await DiscountRule.findByIdAndDelete(req.params.id);
+    return res.json({ deleted: true });
   } catch (err) {
     return next(err);
   }
@@ -214,6 +274,31 @@ router.get('/cashflow', requireAuth, async (req, res, next) => {
   try {
     const entries = await CashFlow.find().sort({ createdAt: -1 }).limit(100);
     return res.json({ entries });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+router.post('/cashflow', requireAuth, requireRoles('owner', 'admin', 'manager', 'store-manager', 'cashier'), async (req, res, next) => {
+  try {
+    const { category, flowDirection, channel, paymentMode, referenceNo, customerOrParty, note, amount } = req.body;
+    const num = Number(amount);
+    if (!['in', 'out'].includes(flowDirection) || !Number.isFinite(num) || num <= 0) {
+      return res.status(400).json({ error: 'flowDirection (in/out) and positive amount are required.' });
+    }
+    const entry = await CashFlow.create({
+      voucherNo: `CF-${Date.now().toString().slice(-6)}`,
+      category: String(category || 'Counter').trim(),
+      flowDirection,
+      channel: String(channel || 'Counter').trim(),
+      paymentMode: String(paymentMode || 'Cash').trim(),
+      referenceNo: String(referenceNo || '').trim(),
+      customerOrParty: String(customerOrParty || '').trim(),
+      note: String(note || '').slice(0, 250),
+      handledBy: req.user.displayName || req.user.username,
+      amount: Math.round(num * 100) / 100,
+    });
+    return res.status(201).json({ entry });
   } catch (err) {
     return next(err);
   }

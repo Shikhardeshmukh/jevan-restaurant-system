@@ -42,7 +42,8 @@ import {
   setHapticEnabled,
 } from "./smooth-interactions";
 import LoginPage from "./LoginPage";
-import { apiRequest, getToken, setToken } from "./api";
+import { io } from "socket.io-client";
+import { API_BASE, apiRequest, getToken, setToken } from "./api";
 import "./App.css";
 
 const initialTables = [
@@ -194,7 +195,7 @@ export default function App() {
       try {
         const [tblRes, ordRes, wcRes] = await Promise.all([
           apiRequest("/api/tables"),
-          apiRequest("/api/orders?limit=40"),
+          apiRequest("/api/orders?limit=60"),
           apiRequest("/api/waiter-calls"),
         ]);
         if (!active) return;
@@ -216,7 +217,7 @@ export default function App() {
           const idMap = {};
           setOrders(
             ordRes.orders
-              .filter((o) => ["new", "preparing", "ready", "billing"].includes(o.status))
+              .filter((o) => ["new", "accepted", "preparing", "ready", "billing"].includes(o.status))
               .map((o) => {
                 idMap[o.kotNo] = o._id;
                 return {
@@ -225,7 +226,7 @@ export default function App() {
                   table: o.tableLabel || o.tableId || o.orderType,
                   kind: o.orderType,
                   time: new Date(o.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-                  status: o.status === "new" ? "preparing" : o.status,
+                  status: o.status === "new" || o.status === "accepted" ? "preparing" : o.status,
                   items: (o.items || []).map((i) => `${i.name}${i.portion ? ` (${i.portion} Plate)` : ""} × ${i.quantity}`),
                   total: o.grandTotal || o.subtotal || 0,
                   notes: o.notes || "",
@@ -233,10 +234,24 @@ export default function App() {
               })
           );
           setOrderDbIds(idMap);
+          const completed = ordRes.orders
+            .filter((o) => o.status === "completed")
+            .map((o) => ({
+              id: o.billNo || o.kotNo,
+              table: o.tableLabel || o.tableId || o.orderType,
+              time: new Date(o.settledAt || o.updatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+              status: (o.paymentStatus || "paid").toLowerCase(),
+              mode: o.paymentMode || "Cash",
+              total: o.grandTotal || 0,
+              items: (o.items || []).map((i) => `${i.name} × ${i.quantity}`),
+            }));
+          if (completed.length) setBilling(completed);
         }
-        if (Array.isArray(wcRes.calls) && wcRes.calls.length) {
+        if (Array.isArray(wcRes.calls)) {
           setNotifications((prev) => {
             const existingIds = new Set(prev.map((n) => n.id));
+            const activeCallIds = new Set(wcRes.calls.map((c) => c._id));
+            const kept = prev.filter((n) => n.type !== "waiter" || activeCallIds.has(n.id));
             const incoming = wcRes.calls
               .filter((c) => !existingIds.has(c._id))
               .map((c) => ({
@@ -246,18 +261,48 @@ export default function App() {
                 desc: `${c.label}${c.customNote ? ` — ${c.customNote}` : ""}`,
                 time: "Live",
               }));
-            return incoming.length ? [...incoming, ...prev] : prev;
+            return incoming.length ? [...incoming, ...kept] : kept;
           });
         }
       } catch {
-        // Keep current UI state if backend is unreachable
+        // Keep current UI state if backend is temporarily unreachable
       }
     }
     syncFromBackend();
-    const interval = setInterval(syncFromBackend, 5000);
+    const interval = setInterval(syncFromBackend, 15000);
+    const socket = io(API_BASE, { auth: { token: getToken() }, reconnection: true });
+    socket.on("connect", () => {
+      socket.emit("join:room", "captain");
+      syncFromBackend();
+    });
+    socket.on("kds:ready", (payload) => {
+      playChime("bell");
+      triggerHaptic(30);
+      setNotifications((prev) => [
+        {
+          id: `ready-${payload.orderId}-${Date.now()}`,
+          type: "ready",
+          title: `Order READY · ${payload.tableId || payload.tableLabel || payload.kotNo}`,
+          desc: `${payload.kotNo} is ready at kitchen pickup!`,
+          time: "Just now",
+        },
+        ...prev,
+      ]);
+      syncFromBackend();
+    });
+    socket.on("waiter:call", () => {
+      playChime("notification");
+      triggerHaptic(25);
+      syncFromBackend();
+    });
+    socket.on("order:new", syncFromBackend);
+    socket.on("order:updated", syncFromBackend);
+    socket.on("table:updated", syncFromBackend);
+    socket.on("waiter:updated", syncFromBackend);
     return () => {
       active = false;
       clearInterval(interval);
+      socket.disconnect();
     };
   }, [isAuthenticated]);
 
@@ -581,14 +626,24 @@ export default function App() {
 
   function dismissNotice(id) {
     triggerHaptic(10);
-    setNotifications((prev) => prev.filter((n) => n.id !== id));
+    setNotifications((prev) => {
+      const target = prev.find((n) => n.id === id);
+      if (target && target.type === "waiter" && /^[a-f0-9]{24}$/i.test(id)) {
+        apiRequest(`/api/waiter-calls/${id}`, {
+          method: "PATCH",
+          body: JSON.stringify({ status: "resolved" }),
+        }).catch(() => {});
+      }
+      return prev.filter((n) => n.id !== id);
+    });
   }
 
-  function handleLogin(name) {
-    setCaptainName(name || "Captain Amit");
+  function handleLogin(name, user) {
+    const resolved = user?.displayName || name || "Captain";
+    setCaptainName(resolved);
     setIsAuthenticated(true);
     setPage("tables");
-    notify(`Welcome back, ${name || "Captain Amit"}!`);
+    notify(`Welcome back, ${resolved}!`);
   }
 
   function handleLogout() {

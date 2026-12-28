@@ -14,18 +14,19 @@ const {
   dispatchPrintJob,
 } = require('../services/escposPrinterService');
 const { emitEvent } = require('../services/socketService');
+const { logAudit } = require('../utils/audit');
 
 const tableService = require('../services/tableService');
 const { withLock } = require('../utils/lock');
 
 const router = express.Router();
-const isTableOrder = (o) => o.orderType === 'Dine In' && o.tableId && !['completed', 'cancelled'].includes(o.status);
-const CASHIERS = ['owner', 'manager', 'store-manager', 'cashier'];
+const isTableOrder = (o) => o.orderType === 'Dine In' && o.tableId && !['completed', 'cancelled', 'rejected'].includes(o.status);
+const CASHIERS = ['owner', 'admin', 'manager', 'store-manager', 'cashier'];
 
 // GET /api/orders
 router.get('/', requireAuth, async (req, res, next) => {
   try {
-    const filter = {};
+    const filter = { restaurantId: req.restaurantId };
     if (req.query.status && req.query.status !== 'all') filter.status = req.query.status;
     if (req.query.orderType && req.query.orderType !== 'all') filter.orderType = req.query.orderType;
     if (req.query.tableId) filter.tableId = req.query.tableId.toUpperCase();
@@ -57,13 +58,22 @@ router.post('/', requireAuth, async (req, res, next) => {
       notes = '',
       discount = 0,
       discountCode = '',
-      status = 'preparing',
+      status = 'new',
       holdReason = '',
       autoPrintKot = true,
+      idempotencyKey,
+      priority = 'normal',
     } = req.body;
 
     if (!Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'At least one order item is required.' });
+    }
+
+    if (idempotencyKey) {
+      const existing = await Order.findOne({ idempotencyKey: String(idempotencyKey).slice(0, 120) });
+      if (existing) {
+        return res.status(200).json({ order: existing, table: null, printJob: null, duplicate: true });
+      }
     }
 
     const settings = await getOrCreateSettings();
@@ -110,6 +120,8 @@ router.post('/', requireAuth, async (req, res, next) => {
     const cleanTableId = tableId ? String(tableId).trim().toUpperCase() : '';
 
     const order = await Order.create({
+      restaurantId: req.restaurantId,
+      idempotencyKey: idempotencyKey ? String(idempotencyKey).slice(0, 120) : undefined,
       kotNo,
       orderType,
       source,
@@ -126,6 +138,7 @@ router.post('/', requireAuth, async (req, res, next) => {
       discountCode,
       notes,
       status,
+      priority: priority === 'urgent' ? 'urgent' : 'normal',
       holdReason,
     });
 
@@ -187,6 +200,7 @@ router.post('/', requireAuth, async (req, res, next) => {
       }
     }
 
+    await logAudit(req, 'order.create', 'Order', order._id, { kotNo, tableId: cleanTableId, source, grandTotal: order.grandTotal });
     emitEvent('order:new', { order, table: updatedTable });
     if (updatedTable) emitEvent('table:updated', { action: 'order-created', table: updatedTable });
 
@@ -206,19 +220,30 @@ router.post('/', requireAuth, async (req, res, next) => {
 router.patch('/:id/status', requireAuth, async (req, res, next) => {
   try {
     const { status } = req.body;
-    const allowedStatuses = ['new', 'preparing', 'ready', 'billing', 'served', 'completed', 'cancelled', 'hold'];
+    const allowedStatuses = ['new', 'accepted', 'preparing', 'ready', 'billing', 'served', 'completed', 'cancelled', 'rejected', 'hold'];
     if (!allowedStatuses.includes(status)) {
       return res.status(400).json({ error: `Invalid order status: ${status}` });
+    }
+    if (['completed', 'cancelled', 'rejected'].includes(status) && !CASHIERS.includes(req.user.role) && req.user.role !== 'kitchen') {
+      return res.status(403).json({ error: 'Only a cashier or manager can close or cancel an order.' });
     }
     if (['completed', 'cancelled'].includes(status) && !CASHIERS.includes(req.user.role)) {
       return res.status(403).json({ error: 'Only a cashier or manager can close or cancel an order.' });
     }
-    const existing = await Order.findById(req.params.id);
+    const existing = await Order.findOne({ _id: req.params.id, restaurantId: req.restaurantId });
     if (!existing) return res.status(404).json({ error: 'Order not found.' });
-    if (['completed', 'cancelled'].includes(existing.status) && existing.status !== status) {
+    if (['completed', 'cancelled', 'rejected'].includes(existing.status) && existing.status !== status) {
       return res.status(409).json({ error: `Cannot change status of a ${existing.status} order.` });
     }
     existing.status = status;
+    const now = new Date();
+    if (status === 'accepted') existing.acceptedAt = existing.acceptedAt || now;
+    if (status === 'preparing') existing.preparingAt = existing.preparingAt || now;
+    if (status === 'ready') existing.readyAt = now;
+    if (status === 'served') existing.servedAt = now;
+    if (req.body.reason && ['cancelled', 'rejected'].includes(status)) {
+      existing.rejectedReason = String(req.body.reason).slice(0, 240);
+    }
     await existing.save();
     const order = existing;
 
@@ -231,8 +256,18 @@ router.patch('/:id/status', requireAuth, async (req, res, next) => {
         sourceLabel: 'KDS',
         tableId: order.tableId,
       });
+      emitEvent('kds:ready', {
+        orderId: order._id,
+        kotNo: order.kotNo,
+        tableId: order.tableId,
+        tableLabel: order.tableLabel,
+        serverName: order.serverName,
+        source: order.source,
+        readyAt: order.readyAt,
+      });
     }
 
+    await logAudit(req, `order.${status}`, 'Order', order._id, { kotNo: order.kotNo, reason: req.body.reason });
     emitEvent('order:updated', { order });
     return res.json({ order });
   } catch (err) {

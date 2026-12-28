@@ -6,6 +6,7 @@ const config = require('./config/env');
 const { connectDB, disconnectDB } = require('./config/db');
 const { setIO } = require('./services/socketService');
 const { seedDatabase } = require('./seedData');
+const { initProductionDatabase } = require('./initProduction');
 
 const ALLOWED_ROOMS = new Set(['pos', 'captain', 'owner', 'kitchen', 'manager', 'staff']);
 
@@ -15,10 +16,11 @@ async function start() {
     await connectDB();
     console.log('MongoDB connected.');
 
-    if (process.env.AUTO_SEED !== 'false') {
+    await initProductionDatabase();
+    if (config.env !== 'production' && process.env.AUTO_SEED_DEMO === 'true') {
       const result = await seedDatabase({ onlyIfEmpty: true });
       if (result.seeded) {
-        console.log('Initial sample data seeded into MongoDB.');
+        console.log('Dev/demo sample data seeded into MongoDB.');
       }
     }
 

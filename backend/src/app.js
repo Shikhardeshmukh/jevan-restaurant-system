@@ -16,6 +16,11 @@ const orderRoutes = require('./routes/orders');
 const { reservationsRouter, publicReservationsRouter } = require('./routes/reservations');
 const printingRoutes = require('./routes/printing');
 const operationsRoutes = require('./routes/operations');
+const kitchenRoutes = require('./routes/kitchen');
+const reportsRoutes = require('./routes/reports');
+const inventoryRoutes = require('./routes/inventory');
+const backupRoutes = require('./routes/backup');
+const { mongoSanitize } = require('./middleware/sanitize');
 
 const app = express();
 
@@ -57,6 +62,7 @@ app.use(
 
 app.set('trust proxy', 1); // rate limits must see the guest's IP behind Render / Nginx
 app.use(express.json({ limit: '2mb' }));
+app.use(mongoSanitize);
 if (config.env !== 'test') {
   app.use(morgan(config.env === 'production' ? 'combined' : 'dev'));
 }
@@ -70,7 +76,7 @@ if (config.env !== 'test') {
       max: 600,
       standardHeaders: true,
       legacyHeaders: false,
-      skip: (req) => req.path === '/health' || req.path.startsWith('/print/relay/'),
+      skip: (req) => req.path === '/health' || req.path.startsWith('/print/relay/') || req.path.startsWith('/sync/'),
       message: { error: 'Too many requests. Please slow down and try again.' },
     })
   );
@@ -93,7 +99,7 @@ app.use(express.static(path.join(__dirname, '../public')));
 app.get('/', (req, res) => {
   res.json({
     service: 'Jevan Restaurant Management System API',
-    version: '1.0.0',
+    version: '2.0.0',
     status: 'ok',
     links: {
       health: '/api/health',
@@ -122,6 +128,7 @@ app.get('/api/health', (req, res) => {
   const healthy = mongoose.connection.readyState === 1;
   res.status(healthy || config.env === 'test' ? 200 : 503).json({
     status: healthy ? 'ok' : 'degraded',
+    version: '2.0.0',
     database: dbState,
     geofenceRadiusMeters: config.geofence.radiusMeters,
     printerMode: config.printer.mode,
@@ -139,9 +146,13 @@ app.use('/api/public/menu', menuRoutes);
 app.use('/api/tables', tableRoutes);
 app.use('/api/qr', qrRoutes);
 app.use('/api/orders', orderRoutes);
+app.use('/api/kitchen', kitchenRoutes);
+app.use('/api/reports', reportsRoutes);
+app.use('/api/inventory', inventoryRoutes);
 app.use('/api/public', publicReservationsRouter);
 app.use('/api/reservations', reservationsRouter);
 app.use('/api/print', printingRoutes);
+app.use('/api', backupRoutes);
 app.use('/api', operationsRoutes);
 
 // 404 handler

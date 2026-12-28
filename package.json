@@ -6,15 +6,18 @@
   "scripts": {
     "start": "npm --prefix backend start",
     "start:demo": "npm --prefix backend run start:demo",
+    "setup": "node backend/scripts/setup-wizard.js",
     "seed": "npm --prefix backend run seed",
     "relay": "npm --prefix backend run relay",
+    "sync": "node backend/scripts/sync-agent.js",
     "test": "npm --prefix backend test",
     "generate:secrets": "node backend/scripts/generate-secrets.js",
     "build:qr": "npm --prefix apps/qr-menu/jevan-qr-menu run build",
     "build:captain": "npm --prefix apps/captain-app/jevan-captain-app run build",
     "build:pos": "npm --prefix \"apps/pos-billing/pos billing ui\" run build",
     "build:owner": "npm --prefix \"apps/owner-dashboard/owner dashboard final\" run build",
-    "build:all": "npm run build:qr && npm run build:captain && npm run build:pos && npm run build:owner",
+    "build:kds": "npm --prefix apps/kitchen-display run build",
+    "build:all": "npm run build:qr && npm run build:captain && npm run build:pos && npm run build:owner && npm run build:kds",
     "docker:up": "docker compose up -d --build",
     "docker:down": "docker compose down"
   }

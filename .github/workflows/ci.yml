@@ -33,6 +33,7 @@ jobs:
           - apps/captain-app/jevan-captain-app
           - apps/pos-billing/pos billing ui
           - apps/owner-dashboard/owner dashboard final
+          - apps/kitchen-display
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

@@ -25,7 +25,9 @@ import { SalesKpiCard } from '../components/SalesKpiCard';
 import { LiveOrderSummary } from '../components/LiveOrderSummary';
 import { SalesTrendChart } from '../components/SalesTrendChart';
 import { TaxDiscountCard } from '../components/TaxDiscountCard';
-import { apiRequest, getToken } from '../services/api';
+import { io } from 'socket.io-client';
+import { API_BASE, apiRequest, getToken } from '../services/api';
+import { LiveManagementPanel } from '../components/LiveManagementPanel';
 
 interface DashboardProps {
   selectedOutlet: OutletId;
@@ -77,11 +79,12 @@ export const Dashboard: React.FC<DashboardProps> = ({
   });
 
   const [liveSync, setLiveSync] = useState<{
-    kpis: { totalRevenue: number; totalOrders: number; activeOrdersCount: number; completedOrders: number };
+    kpis: { totalRevenue: number; totalOrders: number; activeOrdersCount: number; completedOrders: number; totalTax?: number; totalDiscount?: number; avgOrderValue?: number };
     tables: { total: number; available: number; occupied: number };
     reservationsToday: number;
     pendingWaiterCalls: any[];
   } | null>(null);
+  const [liveReport, setLiveReport] = useState<any>(null);
 
   useEffect(() => {
     setLiveOrderOutlet(selectedOutlet);
@@ -91,23 +94,96 @@ export const Dashboard: React.FC<DashboardProps> = ({
   useEffect(() => {
     if (!getToken()) return;
     let active = true;
-    const fetchSummary = () => {
+    const rangeParam =
+      dateRange === 'yesterday' ? 'yesterday'
+        : dateRange === 'last7' || dateRange === 'thisWeek' ? 'week'
+        : dateRange === 'last30' || dateRange === 'thisMonth' || dateRange === 'lastMonth' ? 'month'
+        : 'today';
+    const fetchAll = () => {
       apiRequest('/api/dashboard/summary')
-        .then((data) => {
-          if (active && data?.kpis) setLiveSync(data);
-        })
+        .then((data) => { if (active && data?.kpis) setLiveSync(data); })
+        .catch(() => {});
+      const qs = dateRange === 'custom' && customStartDate && customEndDate
+        ? `from=${encodeURIComponent(customStartDate)}&to=${encodeURIComponent(customEndDate)}`
+        : `range=${rangeParam}`;
+      apiRequest(`/api/reports/overview?${qs}`)
+        .then((data) => { if (active && data?.summary) setLiveReport(data); })
         .catch(() => {});
     };
-    fetchSummary();
-    const timer = setInterval(fetchSummary, 10000);
+    fetchAll();
+    const timer = setInterval(fetchAll, 15000);
+    const socket = io(API_BASE, { auth: { token: getToken() }, reconnection: true });
+    socket.on('connect', () => socket.emit('join:room', 'owner'));
+    socket.on('order:new', fetchAll);
+    socket.on('order:updated', fetchAll);
+    socket.on('order:settled', fetchAll);
+    socket.on('table:updated', fetchAll);
+    socket.on('reservation:new', fetchAll);
+    socket.on('inventory:updated', fetchAll);
     return () => {
       active = false;
       clearInterval(timer);
+      socket.disconnect();
     };
-  }, []);
+  }, [dateRange, customStartDate, customEndDate]);
 
   const customDays = getCustomRangeDays(customStartDate, customEndDate);
-  const sales = getSalesSnapshot(selectedOutlet, dateRange, customDays);
+  const mockSales = getSalesSnapshot(selectedOutlet, dateRange, customDays);
+  const realSummary = liveReport?.summary;
+  const srcSum = (keys: string[]) =>
+    (liveReport?.sourceBreakdown || [])
+      .filter((x: any) => keys.includes(x.source))
+      .reduce((s: number, x: any) => s + (x.amount || 0), 0);
+  const realOnline = srcSum(['QR', 'Website', 'Swiggy', 'Zomato']);
+  const realOffline = srcSum(['POS', 'Captain', 'Phone', 'Direct']);
+  const sales = realSummary
+    ? {
+        ...mockSales,
+        grossSell: realSummary.totalRevenue,
+        netSell: realSummary.netEstimate,
+        onlineSell: realOnline,
+        offlineSell: realOffline,
+        tax: realSummary.totalTax,
+        discount: realSummary.totalDiscount,
+        grossChange: 0,
+        netChange: 0,
+        onlineChange: 0,
+        offlineChange: 0,
+        taxChange: 0,
+        discountChange: 0,
+        grossBreakdown: {
+          coreAmount: realSummary.totalSubtotal,
+          discount: realSummary.totalDiscount,
+          deliveryCharge: 0,
+          containerCharge: 0,
+          serviceCharge: 0,
+          tax: realSummary.totalTax,
+          waivedOff: 0,
+          roundOff: 0,
+        },
+        netBreakdown: {
+          grossSell: realSummary.totalRevenue,
+          tax: realSummary.totalTax,
+          expenses: realSummary.totalExpenses,
+        },
+        onlineBreakdown: { swiggy: 0, zomato: 0, directOnline: realOnline },
+        offlineBreakdown: { dineIn: realOffline, pickUp: 0 },
+      }
+    : {
+        ...mockSales,
+        grossSell: 0,
+        netSell: 0,
+        onlineSell: 0,
+        offlineSell: 0,
+        tax: 0,
+        discount: 0,
+        grossChange: 0,
+        netChange: 0,
+        onlineChange: 0,
+        offlineChange: 0,
+        taxChange: 0,
+        discountChange: 0,
+      };
 
   const liveOrderCustomDays = getCustomRangeDays(
     liveOrderFilter.customStartDate,
@@ -119,15 +195,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
     liveOrderCustomDays
   );
 
-  const taxCustomDays = getCustomRangeDays(
-    taxDiscountFilter.customStartDate,
-    taxDiscountFilter.customEndDate
-  );
-  const taxSales = getSalesSnapshot(
-    selectedOutlet,
-    taxDiscountFilter.range,
-    taxCustomDays
-  );
+  const taxSales = sales;
 
   const trendData = getSalesTrendData(
     trendOutlet,
@@ -402,6 +470,9 @@ export const Dashboard: React.FC<DashboardProps> = ({
         dateFilter={taxDiscountFilter}
         onDateFilterChange={setTaxDiscountFilter}
       />
+
+      {/* 6. LIVE OPERATIONS COMMAND CENTER (100% REAL MONGODB CRUD & ANALYTICS) */}
+      <LiveManagementPanel />
     </div>
   );
 };

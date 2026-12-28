@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Jevan Captain</string>
+    <string name="title_activity_main">Jevan Captain</string>
+    <string name="package_name">in.jevanrestaurant.captain</string>
+    <string name="custom_url_scheme">in.jevanrestaurant.captain</string>
+</resources>

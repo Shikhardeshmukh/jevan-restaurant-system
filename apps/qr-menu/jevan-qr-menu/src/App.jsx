@@ -1,6 +1,7 @@
 import { useMemo, useState, useRef, useEffect, useCallback } from 'react';
 import { Search, Plus, Minus, X, Eye, ShoppingBag, ArrowRight, Check, ChevronRight, ConciergeBell, GlassWater, Receipt, Utensils, Sparkles, Clock } from 'lucide-react';
 import logo from './assets/jevan-logo.png';
+import OrderTrackerModal from './OrderTrackerModal';
 import { apiRequest, getTableContextFromUrl, requestBrowserLocation } from './api';
 
 /* ── Waiter Call Request Options ── */
@@ -284,11 +285,20 @@ function App() {
       });
   }, []);
 
-  /* ── Verify 300m restaurant geofence when opened from QR ── */
+  const [trackerOpen, setTrackerOpen] = useState(false);
+  const [qrTokenValid, setQrTokenValid] = useState(true);
+  const [activeCallId, setActiveCallId] = useState('');
+
+  /* ── Verify restaurant geofence & signed QR token when opened ── */
   useEffect(() => {
+    if (!qrToken) {
+      setQrTokenValid(false);
+      return;
+    }
     apiRequest(`/api/qr/context?table=${encodeURIComponent(tableId)}&token=${encodeURIComponent(qrToken)}`)
       .then((ctx) => {
-        const radius = ctx.geofence?.radiusMeters || 300;
+        const radius = ctx.geofence?.radiusMeters || 150;
+        setQrTokenValid(ctx.tokenValid !== false);
         setGeofenceState((prev) => ({ ...prev, radiusMeters: radius }));
       })
       .catch(() => {});
@@ -315,7 +325,7 @@ function App() {
 
     try {
       const location = await requestBrowserLocation();
-      await apiRequest('/api/qr/call-waiter', {
+      const res = await apiRequest('/api/qr/call-waiter', {
         method: 'POST',
         body: JSON.stringify({
           tableId,
@@ -326,6 +336,7 @@ function App() {
           customNote,
         }),
       });
+      setActiveCallId(res.call?._id || '');
       setWaiterStatus('assisted');
       setWaiterNotification({
         title: 'Server Alerted',
@@ -342,13 +353,24 @@ function App() {
     }
   };
 
-  const handleCancelWaiterCall = () => {
-    setWaiterStatus('idle');
-    setWaiterNotification({
-      title: 'Request Cancelled',
-      message: 'Table 08 service request has been cancelled.',
-      type: 'info',
-    });
+  const handleCancelWaiterCall = async () => {
+    try {
+      if (activeCallId && qrToken) {
+        await apiRequest(`/api/qr/call-waiter/${activeCallId}/cancel`, {
+          method: 'PATCH',
+          body: JSON.stringify({ tableId, token: qrToken }),
+        });
+      }
+      setActiveCallId('');
+      setWaiterStatus('idle');
+      setWaiterNotification({
+        title: 'Request Cancelled',
+        message: `Table ${tableId} service request has been cancelled.`,
+        type: 'info',
+      });
+    } catch (err) {
+      setWaiterNotification({ title: 'Could Not Cancel', message: err.message, type: 'error' });
+    }
   };
 
   /* ── auto dismiss notification toast ── */
@@ -410,7 +432,7 @@ function App() {
       });
     });
     return lines;
-  }, [cart]);
+  }, [cart, liveMenu]);
 
   const totalCount = useMemo(() => cartLines.reduce((s, l) => s + l.qty, 0), [cartLines]);
   const subtotal = useMemo(() => cartLines.reduce((s, l) => s + l.total, 0), [cartLines]);
@@ -441,14 +463,14 @@ function App() {
     setOrderError('');
     setPlacingOrder(true);
     try {
-      // 1. Obtain live GPS coordinates for 300m restaurant geofence check
       const location = await requestBrowserLocation();
-      // 2. Submit real order to MongoDB backend (enforces 300m geofence + signed QR token server-side)
+      const idempotencyKey = `qr-${tableId}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
       const res = await apiRequest('/api/qr/order', {
         method: 'POST',
         body: JSON.stringify({
           tableId,
           token: qrToken || undefined,
+          idempotencyKey,
           notes: instructions,
           location,
           items: cartLines.map((l) => ({
@@ -463,7 +485,7 @@ function App() {
         checked: true,
         allowed: true,
         distanceMeters: res.geofence?.distanceMeters ?? null,
-        radiusMeters: res.geofence?.radiusMeters ?? 300,
+        radiusMeters: res.geofence?.radiusMeters ?? 150,
         message: res.geofence?.message || '',
       });
       setLastKotNo(res.kotNo || '');
@@ -478,7 +500,8 @@ function App() {
         setIsCartOpen(false);
         setCart({});
         setInstructions('');
-      }, 2800);
+        setTrackerOpen(true);
+      }, 1800);
     } catch (err) {
       setOrderError(err.message);
       if (err.data?.geofence) {
@@ -546,6 +569,12 @@ function App() {
           </div>
         </div>
       </header>
+
+      {!qrTokenValid && (
+        <div style={{ margin: '10px 14px 0', padding: '10px 12px', borderRadius: 12, background: '#fffbeb', border: '1px solid #fcd34d', color: '#92400e', fontSize: 12, fontWeight: 600 }}>
+          Please scan the official QR standee on your table to place orders, track status, or request the bill.
+        </div>
+      )}
 
       {/* ──────── SEARCH ──────── */}
       <div className="search-bar">
@@ -1021,6 +1050,41 @@ function App() {
           </div>
         </div>
       )}
+
+      {qrTokenValid && (
+        <button
+          type="button"
+          onClick={() => setTrackerOpen(true)}
+          style={{
+            position: 'fixed',
+            left: 16,
+            bottom: totalCount > 0 ? 86 : 20,
+            zIndex: 900,
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '10px 14px',
+            borderRadius: 999,
+            border: '1px solid #d1a856',
+            background: '#521317',
+            color: '#fff',
+            fontWeight: 700,
+            fontSize: 12,
+            boxShadow: '0 8px 22px rgba(82,19,23,0.32)',
+            cursor: 'pointer',
+          }}
+        >
+          <Receipt size={15} /> Track / Bill
+        </button>
+      )}
+
+      <OrderTrackerModal
+        open={trackerOpen}
+        onClose={() => setTrackerOpen(false)}
+        tableId={tableId}
+        qrToken={qrToken}
+        onNotify={setWaiterNotification}
+      />
     </div>
   );
 }

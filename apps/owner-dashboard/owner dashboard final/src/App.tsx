@@ -701,13 +701,23 @@ export function App() {
       selectedOutlet === 'jevan-store' || isStoreManagerSession
         ? 'jevan-store'
         : 'outlets';
-    setLoginPortal(nextPortal);
-    setAuthSession(null);
     try {
+      const rt = window.localStorage.getItem('jevan_owner_refresh') || '';
+      if (rt) {
+        fetch(`${(import.meta.env.VITE_API_URL || 'http://localhost:5000').replace(/\/+$/, '')}/api/auth/logout`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refreshToken: rt }),
+        }).catch(() => {});
+      }
+      window.localStorage.removeItem('jevan_owner_token');
+      window.localStorage.removeItem('jevan_owner_refresh');
       window.localStorage.removeItem(SESSION_PREF_KEY);
     } catch {
       // Ignore storage errors
     }
+    setLoginPortal(nextPortal);
+    setAuthSession(null);
     showToast('Signed out. Please sign in to continue.');
   };
 

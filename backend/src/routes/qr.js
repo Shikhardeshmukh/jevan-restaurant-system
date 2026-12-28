@@ -102,10 +102,22 @@ router.post('/verify-location', qrLimiter, async (req, res, next) => {
 router.post('/order', qrLimiter, async (req, res, next) => {
   try {
     const tableId = String(req.body.tableId || '').trim().toUpperCase();
-    const { token, items, notes, customerName, customerPhone, location } = req.body;
+    const { token, items, notes, customerName, customerPhone, location, idempotencyKey } = req.body;
 
     if (!tableId || !Array.isArray(items) || items.length === 0) {
       return res.status(400).json({ error: 'tableId and at least one menu item are required.' });
+    }
+
+    if (idempotencyKey) {
+      const existing = await Order.findOne({ idempotencyKey: String(idempotencyKey).slice(0, 120) });
+      if (existing) {
+        return res.status(200).json({
+          order: existing,
+          kotNo: existing.kotNo,
+          duplicate: true,
+          message: `Order ${existing.kotNo} was already submitted.`,
+        });
+      }
     }
 
     return await withLock(`table:${tableId}`, async () => {
@@ -126,7 +138,7 @@ router.post('/order', qrLimiter, async (req, res, next) => {
       });
     }
 
-    // 2. Enforce 300m geofencing server-side!
+    // 2. Enforce geofencing server-side!
     const geo = verifyGeofence(
       location?.lat,
       location?.lng,
@@ -182,6 +194,7 @@ router.post('/order', qrLimiter, async (req, res, next) => {
 
     const kotNo = await allocateKotNumber(Settings);
     const order = await Order.create({
+      idempotencyKey: idempotencyKey ? String(idempotencyKey).slice(0, 120) : undefined,
       kotNo,
       orderType: 'Dine In',
       source: 'QR',
@@ -189,13 +202,14 @@ router.post('/order', qrLimiter, async (req, res, next) => {
       tableLabel: table.tableId,
       floorZone: table.floor || table.zone,
       serverName: table.serverName || 'QR Self-Order',
-      customerName: customerName || 'QR Guest',
-      customerPhone: customerPhone || '',
+      customerName: customerName ? String(customerName).slice(0, 80) : 'QR Guest',
+      customerPhone: customerPhone ? String(customerPhone).slice(0, 20) : '',
       guests: table.guests || 2,
       items: pricedItems,
       ...totals,
       notes: String(notes || '').slice(0, 300),
-      status: 'preparing',
+      status: 'new',
+      syncStatus: 'local-accepted',
       paymentStatus: 'Pending',
       paymentMode: 'Pending',
       geofence: {
@@ -285,6 +299,55 @@ router.post('/order', qrLimiter, async (req, res, next) => {
   }
 });
 
+// GET /api/qr/orders?table=T01&token=... (Customer live order tracking + GST bill preview!)
+router.get('/orders', qrLimiter, async (req, res, next) => {
+  try {
+    const tableId = String(req.query.table || '').trim().toUpperCase();
+    const token = String(req.query.token || '').trim();
+    if (!tableId || !verifyTableToken(tableId, token).valid) {
+      return res.status(403).json({ error: 'Valid table QR token is required to track orders.' });
+    }
+    const settings = await getOrCreateSettings();
+    const orders = await Order.find({
+      tableId,
+      orderType: 'Dine In',
+      status: { $nin: ['completed', 'cancelled'] },
+    }).sort({ createdAt: -1 });
+
+    const calls = await WaiterCall.find({ tableId, status: { $in: ['pending', 'acknowledged'] } }).sort({ createdAt: -1 }).limit(5);
+    const allItems = orders.flatMap((o) => (o.items || []).filter((i) => i.status !== 'cancelled'));
+    const billSummary = calculateOrderTotals(allItems, {
+      cgstRate: settings.cgstRate,
+      sgstRate: settings.sgstRate,
+      serviceChargeRate: settings.serviceChargeRate,
+    });
+
+    return res.json({
+      tableId,
+      orders: orders.map((o) => ({
+        _id: o._id,
+        kotNo: o.kotNo,
+        status: o.status,
+        priority: o.priority,
+        items: o.items,
+        subtotal: o.subtotal,
+        cgst: o.cgst,
+        sgst: o.sgst,
+        grandTotal: o.grandTotal,
+        notes: o.notes,
+        rejectedReason: o.rejectedReason,
+        createdAt: o.createdAt,
+        readyAt: o.readyAt,
+        servedAt: o.servedAt,
+      })),
+      billSummary,
+      activeCalls: calls.map((c) => ({ _id: c._id, requestType: c.requestType, label: c.label, status: c.status, createdAt: c.createdAt })),
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
 // POST /api/qr/call-waiter
 router.post('/call-waiter', qrLimiter, async (req, res, next) => {
   try {
@@ -322,6 +385,57 @@ router.post('/call-waiter', qrLimiter, async (req, res, next) => {
 
     emitEvent('waiter:call', call);
     return res.status(201).json({ call, message: `Server alerted for Table ${tableId}!` });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// PATCH /api/qr/call-waiter/:id/cancel (Guest cancels their own call)
+router.patch('/call-waiter/:id/cancel', qrLimiter, async (req, res, next) => {
+  try {
+    const tableId = String(req.body.tableId || '').trim().toUpperCase();
+    const token = String(req.body.token || '').trim();
+    if (!tableId || !verifyTableToken(tableId, token).valid) {
+      return res.status(403).json({ error: 'Invalid QR token.' });
+    }
+    const call = await WaiterCall.findOneAndUpdate(
+      { _id: req.params.id, tableId, status: { $in: ['pending', 'acknowledged'] } },
+      { status: 'cancelled' },
+      { new: true }
+    );
+    if (!call) return res.status(404).json({ error: 'Active call not found.' });
+    emitEvent('waiter:updated', call);
+    return res.json({ call });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+// POST /api/qr/request-bill (Guest requests bill directly from QR Menu)
+router.post('/request-bill', qrLimiter, async (req, res, next) => {
+  try {
+    const tableId = String(req.body.tableId || '').trim().toUpperCase();
+    const token = String(req.body.token || '').trim();
+    if (!tableId || !verifyTableToken(tableId, token).valid) {
+      return res.status(403).json({ error: 'Invalid QR code. Please scan your table standee.' });
+    }
+    const call = await WaiterCall.create({
+      tableId,
+      requestType: 'bill',
+      label: 'Bill Requested',
+      customNote: String(req.body.paymentMode || '').slice(0, 60),
+      status: 'pending',
+    });
+    await Alert.create({
+      title: `Bill Requested · Table ${tableId}`,
+      description: `Guest requested the bill${call.customNote ? ` (${call.customNote})` : ''}`,
+      category: 'Table',
+      severity: 'warning',
+      sourceLabel: 'QR Menu',
+      tableId,
+    });
+    emitEvent('waiter:call', call);
+    return res.status(201).json({ call, message: `Bill requested for Table ${tableId}!` });
   } catch (err) {
     return next(err);
   }

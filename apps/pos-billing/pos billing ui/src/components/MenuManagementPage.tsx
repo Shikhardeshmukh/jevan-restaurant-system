@@ -323,7 +323,7 @@ export const MenuManagementPage: React.FC<MenuManagementPageProps> = ({
         if (posTypeFilter === 'Pizza' && !isPizza) return false;
         if (posTypeFilter === 'Plate' && !isPlate) return false;
         if (posTypeFilter === 'Variations' && (!item.variations || item.variations.length === 0)) return false;
-        if (posTypeFilter === 'Addons' && (!item.addons || item.addons.length === 0)) return false;
+        if (posTypeFilter === 'Addons' && (!(item as any).selectedAddons || (item as any).selectedAddons.length === 0)) return false;
       }
 
       return matchCategory && matchQuery;

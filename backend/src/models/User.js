@@ -3,6 +3,7 @@ const bcrypt = require('bcryptjs');
 
 const userSchema = new mongoose.Schema(
   {
+    restaurantId: { type: String, default: 'default', index: true },
     username: { type: String, required: true, unique: true, lowercase: true, trim: true },
     email: { type: String, required: true, unique: true, lowercase: true, trim: true },
     passwordHash: { type: String, required: true, select: false },
@@ -10,7 +11,7 @@ const userSchema = new mongoose.Schema(
     initials: { type: String, default: 'JV' },
     role: {
       type: String,
-      enum: ['owner', 'manager', 'store-manager', 'cashier', 'captain', 'kitchen'],
+      enum: ['owner', 'admin', 'manager', 'store-manager', 'cashier', 'captain', 'kitchen'],
       default: 'captain',
     },
     allowedPortals: {
@@ -22,6 +23,9 @@ const userSchema = new mongoose.Schema(
     assignedCounter: { type: String, default: '' },
     shiftTiming: { type: String, default: '11:00 AM - 10:30 PM' },
     status: { type: String, enum: ['Active', 'Off Duty', 'Suspended'], default: 'Active' },
+    failedLoginAttempts: { type: Number, default: 0 },
+    lockedUntil: { type: Date, default: null },
+    tokenVersion: { type: Number, default: 0 },
     lastLogin: { type: Date },
   },
   { timestamps: true }

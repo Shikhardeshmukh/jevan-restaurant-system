@@ -22,6 +22,8 @@ const orderLineSchema = new mongoose.Schema(
 
 const orderSchema = new mongoose.Schema(
   {
+    restaurantId: { type: String, default: 'default', index: true },
+    idempotencyKey: { type: String, unique: true, sparse: true },
     kotNo: { type: String, required: true, index: true },
     billNo: { type: String, default: '', index: true },
     orderType: {
@@ -56,10 +58,16 @@ const orderSchema = new mongoose.Schema(
     notes: { type: String, default: '' },
     status: {
       type: String,
-      enum: ['new', 'preparing', 'ready', 'billing', 'served', 'completed', 'cancelled', 'hold'],
-      default: 'preparing',
+      enum: ['new', 'accepted', 'preparing', 'ready', 'served', 'billing', 'completed', 'cancelled', 'rejected', 'hold'],
+      default: 'new',
       index: true,
     },
+    priority: { type: String, enum: ['normal', 'urgent'], default: 'normal' },
+    rejectedReason: { type: String, default: '' },
+    acceptedAt: { type: Date },
+    preparingAt: { type: Date },
+    readyAt: { type: Date },
+    servedAt: { type: Date },
     paymentStatus: {
       type: String,
       enum: ['Pending', 'Paid', 'Due', 'Partial', 'Refunded'],
@@ -72,6 +80,7 @@ const orderSchema = new mongoose.Schema(
     },
     paidAmount: { type: Number, default: 0 },
     dueAmount: { type: Number, default: 0 },
+    syncStatus: { type: String, enum: ['local', 'cloud-received', 'local-accepted', 'kitchen-acked'], default: 'local' },
     // Geofence verification record for QR orders
     geofence: {
       verified: { type: Boolean, default: false },
@@ -90,6 +99,7 @@ const orderSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
+orderSchema.index({ restaurantId: 1, createdAt: -1 });
 orderSchema.index({ createdAt: -1 });
 
 module.exports = mongoose.model('Order', orderSchema);

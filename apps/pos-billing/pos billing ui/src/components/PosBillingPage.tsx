@@ -1017,19 +1017,19 @@ export const PosBillingPage: React.FC<PosBillingPageProps> = ({
                     type="button"
                     onClick={() => setIsOtherMenuOpen(!isOtherMenuOpen)}
                     className={`px-1.5 py-0.5 rounded text-[10px] font-bold inline-flex items-center gap-0.5 transition-all cursor-pointer whitespace-nowrap ${
-                      paymentMode === 'Other' || paymentMode === 'Due' || paymentMode === 'Part' || paymentMode === 'Online/UPI'
+                      ['Other', 'Due', 'Part', 'Online/UPI'].includes(paymentMode as string)
                         ? 'bg-purple-100 text-purple-900 border border-purple-400 font-extrabold shadow-2xs'
                         : 'bg-stone-100 text-stone-600 border border-stone-200 hover:bg-stone-200'
                     }`}
                   >
                     <span>
-                      {paymentMode === 'Due'
+                      {(paymentMode as string) === 'Due'
                         ? dueCustomerInfo && dueCustomerInfo.paidAmount && dueCustomerInfo.paidAmount > 0
                           ? `Due ₹${dueCustomerInfo.dueAmount}`
                           : 'Due'
-                        : paymentMode === 'Part'
+                        : (paymentMode as string) === 'Part'
                         ? 'Part'
-                        : paymentMode === 'Online/UPI'
+                        : (paymentMode as string) === 'Online/UPI'
                         ? 'UPI'
                         : 'Other ▾'}
                     </span>

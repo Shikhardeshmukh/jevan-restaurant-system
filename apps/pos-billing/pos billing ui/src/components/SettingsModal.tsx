@@ -17,33 +17,32 @@ interface SettingsModalProps {
 }
 
 export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose }) => {
-  if (!isOpen) return null;
-
-  const [restaurantName, setRestaurantName] = useState('जेवण फॅमिली रेस्टॉरंट');
-  const [gstin, setGstin] = useState('27AABCT1234F1Z5');
-  const [phone, setPhone] = useState('07969 223344');
-  const [address, setAddress] = useState('Sinhagad Road, Pune, Maharashtra 411030');
+  const [restaurantName, setRestaurantName] = useState('');
+  const [gstin, setGstin] = useState('');
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
   const [gstRate, setGstRate] = useState('5');
   const [serviceCharge, setServiceCharge] = useState('0');
   const [printerIp, setPrinterIp] = useState('192.168.1.100');
   const [kitchenPrinterIp, setKitchenPrinterIp] = useState('192.168.1.101');
   const [printMode, setPrintMode] = useState<'preview-only' | 'direct-tcp' | 'relay-queue'>('preview-only');
-  const [geofenceRadius, setGeofenceRadius] = useState('300');
+  const [geofenceRadius, setGeofenceRadius] = useState('150');
   const [soundAlerts, setSoundAlerts] = useState(true);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   useEffect(() => {
+    if (!isOpen) return;
     apiRequest('/api/settings')
       .then((res) => {
         const s = res.settings;
         if (!s) return;
-        setRestaurantName(s.restaurantName || restaurantName);
-        setGstin(s.gstin || gstin);
-        setPhone(s.phone || phone);
-        setAddress(s.address || address);
-        setGstRate(String((s.cgstRate || 2.5) + (s.sgstRate || 2.5)));
+        setRestaurantName(s.restaurantName || '');
+        setGstin(s.gstin || '');
+        setPhone(s.phone || '');
+        setAddress(s.address || '');
+        setGstRate(String((s.cgstRate ?? 2.5) + (s.sgstRate ?? 2.5)));
         setServiceCharge(String(s.serviceChargeRate || 0));
-        setGeofenceRadius(String(s.geofence?.radiusMeters || 300));
+        setGeofenceRadius(String(s.geofence?.radiusMeters || 150));
         if (s.printing?.mode) setPrintMode(s.printing.mode);
         const billP = s.printing?.printers?.find((p: any) => p.role === 'billing');
         const kotP = s.printing?.printers?.find((p: any) => p.role === 'kitchen');
@@ -51,7 +50,9 @@ export const SettingsModal: React.FC<SettingsModalProps> = ({ isOpen, onClose })
         if (kotP?.ip) setKitchenPrinterIp(kotP.ip);
       })
       .catch(() => {});
-  }, []);
+  }, [isOpen]);
+
+  if (!isOpen) return null;
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();

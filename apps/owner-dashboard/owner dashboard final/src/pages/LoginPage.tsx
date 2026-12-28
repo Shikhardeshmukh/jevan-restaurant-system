@@ -42,6 +42,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     try {
       const res = await apiRequest<{
         token: string;
+        refreshToken?: string;
         user: {
           username: string;
           displayName: string;
@@ -51,9 +52,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         };
       }>('/api/auth/login', {
         method: 'POST',
-        body: JSON.stringify({ username, password, portal: activePortal }),
+        body: JSON.stringify({ username: username.trim(), password, portal: activePortal }),
       });
-      setToken(res.token);
+      setToken(res.token, res.refreshToken);
       setError('');
       onLoginSuccess({
         username: res.user.username,
@@ -66,18 +67,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
     } catch (err: any) {
       setError(err.message || 'Invalid username or password.');
     }
-  };
-
-  const handleQuickFill = (
-    portal: LoginPortal,
-    demoUser: string,
-    demoPass: string
-  ) => {
-    setActivePortal(portal);
-    setUsername(demoUser);
-    setPassword(demoPass);
-    setError('');
-    setShowHelpHint(false);
   };
 
   return (
@@ -94,7 +83,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
       {/* Centered Clean Minimal Card */}
       <div className="relative z-10 w-full max-w-sm rounded-3xl border border-[#681D1C]/15 bg-gradient-to-b from-[#FAF3EA]/95 to-[#FFFDF9] p-7 sm:p-8 shadow-[0_18px_45px_rgba(104,29,28,0.12)] flex flex-col items-center">
-        {/* Top Centered Logo (Emblem + जेवणू Wordmark stacked as shown in reference) */}
+        {/* Top Centered Logo */}
         <div className="w-full flex flex-col items-center justify-center mb-5">
           <img
             src="/assets/jevan-store-emblem.png"
@@ -103,7 +92,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
           />
           <img
             src="/assets/jevan-store-wordmark.png"
-            alt="जेवणू फॅमिली रेस्टॉरंट"
+            alt="जेवण फॅमिली रेस्टॉरंट"
             className="mt-1.5 h-9 w-auto max-w-[180px] object-contain"
           />
         </div>
@@ -114,8 +103,8 @@ export const LoginPage: React.FC<LoginPageProps> = ({
         </h1>
         <p className="mt-1 mb-5 text-xs sm:text-[13px] text-[#5A4B46] text-center leading-relaxed">
           {isManagerOption
-            ? 'Sign in to access Jevan Store management panel.'
-            : 'Sign in to access All Outlets & Individual Outlets.'}
+            ? 'Sign in with your authorized store manager account.'
+            : 'Sign in with your authorized restaurant owner account.'}
         </p>
 
         {/* Two Login Options: Owner & Manager */}
@@ -163,12 +152,9 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             </span>
             <input
               aria-label="Username or Email"
-              placeholder={
-                isManagerOption
-                  ? 'Username (manager or owner)'
-                  : 'Username or Email (owner)'
-              }
+              placeholder="Username or Email"
               type="text"
+              required
               autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
@@ -184,6 +170,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
               aria-label="Password"
               placeholder="Password"
               type={showPassword ? 'text' : 'password'}
+              required
               autoComplete="current-password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
@@ -219,8 +206,7 @@ export const LoginPage: React.FC<LoginPageProps> = ({
 
           {showHelpHint && (
             <div className="rounded-xl border border-[#681D1C]/15 bg-[#F7EAE0]/70 px-3 py-2 text-[11px] text-[#521413]">
-              Demo access — <strong>Owner:</strong> owner / owner123 •{' '}
-              <strong>Manager:</strong> manager / manager123 (Jevan Store only)
+              Contact your restaurant owner or system administrator to reset your password.
             </div>
           )}
 
@@ -231,43 +217,6 @@ export const LoginPage: React.FC<LoginPageProps> = ({
             {isManagerOption ? 'Sign In to Jevan Store' : 'Sign In'}
           </button>
         </form>
-
-        {/* Dashed Divider + Quick Login Info */}
-        <div className="flex items-center w-full my-4">
-          <div className="flex-grow border-t border-dashed border-[#681D1C]/20" />
-          <span className="mx-2.5 text-[11px] font-medium text-[#7F6F69]">
-            Demo Login Info
-          </span>
-          <div className="flex-grow border-t border-dashed border-[#681D1C]/20" />
-        </div>
-
-        <div className="grid grid-cols-2 gap-2.5 w-full">
-          <button
-            type="button"
-            onClick={() => handleQuickFill('outlets', 'owner', 'owner123')}
-            className="flex flex-col items-center justify-center rounded-xl border border-[#681D1C]/15 bg-white/90 px-3 py-2 hover:bg-[#F7EAE0]/65 transition cursor-pointer"
-          >
-            <span className="text-xs font-bold text-[#681D1C]">Owner</span>
-            <span className="text-[10.5px] text-[#5A4B46]">
-              owner / owner123
-            </span>
-          </button>
-
-          <button
-            type="button"
-            onClick={() =>
-              handleQuickFill('jevan-store', 'manager', 'manager123')
-            }
-            className="flex flex-col items-center justify-center rounded-xl border border-[#681D1C]/15 bg-white/90 px-3 py-2 hover:bg-[#F7EAE0]/65 transition cursor-pointer"
-          >
-            <span className="text-xs font-bold text-[#681D1C]">
-              Store Manager
-            </span>
-            <span className="text-[10.5px] text-[#5A4B46]">
-              manager / manager123
-            </span>
-          </button>
-        </div>
       </div>
     </div>
   );

@@ -27,6 +27,8 @@ interface HeaderProps {
   onOpenLiveView?: () => void;
   onOpenItemOnOff?: () => void;
   onOpenOperations?: () => void;
+  onLogout?: () => void;
+  ordersCount?: number;
   holdCount?: number;
   alertsCount?: number;
   activeView?: string;
@@ -44,8 +46,10 @@ export const Header: React.FC<HeaderProps> = ({
   onOpenLiveView,
   onOpenItemOnOff,
   onOpenOperations,
-  holdCount = 2,
-  alertsCount = 3,
+  onLogout,
+  ordersCount = 0,
+  holdCount = 0,
+  alertsCount = 0,
   activeView,
 }) => {
   const [itemsActive, setItemsActive] = useState<boolean>(true);
@@ -192,9 +196,11 @@ export const Header: React.FC<HeaderProps> = ({
             >
               <FileText className="w-3.5 h-3.5 text-stone-600" />
               <span className="text-[9px] font-medium mt-0.5">Orders</span>
-              <span className="absolute -top-1 -right-1 bg-maroon-800 text-white font-mono text-[8px] font-bold px-1 rounded-full">
-                14
-              </span>
+              {ordersCount > 0 && (
+                <span className="absolute -top-1 -right-1 bg-maroon-800 text-white font-mono text-[8px] font-bold px-1 rounded-full">
+                  {ordersCount}
+                </span>
+              )}
             </button>
 
             {/* Recent */}
@@ -247,8 +253,10 @@ export const Header: React.FC<HeaderProps> = ({
 
             {/* Logout */}
             <button
+              type="button"
+              onClick={onLogout}
               title="Logout Session"
-              className="flex flex-col items-center justify-center p-1 rounded-lg text-stone-500 hover:text-rose-700 hover:bg-rose-50 transition-all flex-shrink-0 whitespace-nowrap"
+              className="flex flex-col items-center justify-center p-1 rounded-lg text-stone-500 hover:text-rose-700 hover:bg-rose-50 transition-all cursor-pointer flex-shrink-0 whitespace-nowrap"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span className="text-[9px] font-medium mt-0.5">Logout</span>
